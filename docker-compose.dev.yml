@@ -1,0 +1,34 @@
+# Shared app settings for the local Compose override.
+services:
+  app:
+    image: node:24-alpine
+    working_dir: /app
+    init: true
+    environment:
+      NODE_ENV: development
+      CHOKIDAR_USEPOLLING: 'true'
+      CHOKIDAR_INTERVAL: '500'
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        stamp=node_modules/.vetro-install
+        fingerprint="$$(node --version)
+        $$(sha256sum package.json package-lock.json)"
+        if [ ! -x node_modules/.bin/nuxt ] || [ "$$(cat "$$stamp" 2>/dev/null)" != "$$fingerprint" ]; then
+          : > "$$stamp"
+          npm ci --prefer-offline --no-audit
+          printf '%s\n' "$$fingerprint" > "$$stamp"
+        fi
+        exec ./node_modules/.bin/nuxt dev --host 0.0.0.0 --port 3000
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.nuxt
+      - /app/.data
+      - /root/.npm
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 8s
+      start_period: 2m
