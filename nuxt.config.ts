@@ -9,7 +9,13 @@ export default defineNuxtConfig({
     { path: '~/components', ignore: ['Home/**'] }
   ],
   devtools: { enabled: false },
-  app: { head: { title: 'Vetro', htmlAttrs: { lang: 'ru' } } },
+  app: {
+    head: {
+      title: 'Vetro',
+      htmlAttrs: { lang: 'ru' },
+      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }]
+    }
+  },
   css: ['~/assets/css/main.css'],
   modules: ['./modules/breakpoints', '@nuxt/ui', 'nuxt-security', '@nuxt/content', '@pinia/nuxt', '@nuxtjs/i18n'],
   experimental: { appManifest: false },
