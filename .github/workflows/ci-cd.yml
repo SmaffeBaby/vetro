@@ -31,14 +31,26 @@ jobs:
       - run: npm run build
 
   deploy:
-    name: Sync source and rebuild production
+    name: Deploy production (${{ matrix.target }})
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: primary
+            host_secret: PRODUCTION_HOST
+            key_secret: PRODUCTION_SSH_KEY
+            known_hosts_secret: PRODUCTION_KNOWN_HOSTS
+          - target: secondary
+            host_secret: PRODUCTION_SECONDARY_HOST
+            key_secret: PRODUCTION_SECONDARY_SSH_KEY
+            known_hosts_secret: PRODUCTION_SECONDARY_KNOWN_HOSTS
     env:
-      PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+      PRODUCTION_HOST: ${{ secrets[matrix.host_secret] }}
       PRODUCTION_USER: root
       PRODUCTION_APP_DIR: /opt/vetro
     steps:
@@ -47,8 +59,8 @@ jobs:
           persist-credentials: false
       - name: Prepare SSH key
         env:
-          PRODUCTION_SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
-          PRODUCTION_KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+          PRODUCTION_SSH_KEY: ${{ secrets[matrix.key_secret] }}
+          PRODUCTION_KNOWN_HOSTS: ${{ secrets[matrix.known_hosts_secret] }}
         run: |
           umask 077
           install -m 700 -d ~/.ssh
