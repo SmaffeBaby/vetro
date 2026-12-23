@@ -1,18 +1,18 @@
 # Production deployment
 
-Site: http://45.12.114.96. Application and secrets: `/opt/vetro`.
+Sites: http://45.12.114.96 and http://212.193.180.117. Application and secrets: `/opt/vetro` on each server. Each production has its own Supabase data and backups. The second server was initialized from a backup of the first.
 
 ## CI/CD
 
 The workflow follows the same approach as MagnatProfessional: sync source with `rsync`, then rebuild the application with Docker Compose on the server.
 
 - Push to `dev` or a pull request to `main`: install dependencies, check TypeScript, build Nuxt.
-- **Push to `main`** (including merging `dev` into `main`): after successful checks, sync source and run `deploy/deploy-production.sh`.
+- **Push to `main`** (including merging `dev` into `main`): after successful checks, sync source and run `deploy/deploy-production.sh` on both production servers independently.
 - Only the application is recreated. Supabase services and data are preserved; migrations are not applied automatically.
 - The server checks the data volume names, waits for application health, verifies the commit SHA, and restores the previous app image if startup validation fails.
 - Production runs are serialized. Environment files, backups, and runtime data are excluded from `rsync --delete`.
 
-GitHub environment: `production`, limited to `main`. Secrets: `PRODUCTION_HOST`, `PRODUCTION_SSH_KEY`, `PRODUCTION_KNOWN_HOSTS`. SSH host keys are pinned. The dedicated deployment key has no PTY or forwarding; it can execute deployment commands on this server. No root password is stored in GitHub or the repository.
+GitHub environment: `production`, limited to `main`. Primary server secrets: `PRODUCTION_HOST`, `PRODUCTION_SSH_KEY`, `PRODUCTION_KNOWN_HOSTS`. Secondary server secrets: `PRODUCTION_SECONDARY_HOST`, `PRODUCTION_SECONDARY_SSH_KEY`, `PRODUCTION_SECONDARY_KNOWN_HOSTS`. SSH host keys are pinned. Each dedicated deployment key has no PTY or forwarding and can execute deployment commands on its server. No root password is stored in GitHub or the repository.
 
 ```sh
 cd /opt/vetro
