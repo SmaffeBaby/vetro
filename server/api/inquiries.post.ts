@@ -1,11 +1,12 @@
 import nodemailer from 'nodemailer'
-import { deliverInquiry, inquiryMail, inquirySchema } from '../lib/inquiry'
+import { deliverInquiry, prepareInquiry, inquiryLetters, inquirySchema } from '../lib/inquiry'
 import type { ContactsSettings } from '../../shared/types/contacts'
 import type { CostsSettings } from '../../shared/types/costs'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  if (!config.smtpPassword || !config.smtpUser) {
+  const canSend = Boolean(config.smtpPassword && config.smtpUser)
+  if (!canSend && !import.meta.dev) {
     throw createError({ statusCode: 503, statusMessage: 'Mail unavailable' })
   }
   if (getHeader(event, 'content-type')?.split(';')[0]?.trim() !== 'application/json') {
@@ -16,8 +17,19 @@ export default defineEventHandler(async (event) => {
 
   const contacts = await event.$fetch<ContactsSettings>('/api/contacts-page')
   const costs = parsed.data.costs ? await event.$fetch<CostsSettings>('/api/costs') : null
-  const mail = inquiryMail(parsed.data, contacts.page.form, costs?.fields ?? [])
-  if (!mail) throw createError({ statusCode: 422, statusMessage: 'Invalid inquiry' })
+  const details = prepareInquiry(parsed.data, contacts.page.form, costs?.fields ?? [])
+  if (!details) throw createError({ statusCode: 422, statusMessage: 'Invalid inquiry' })
+
+  const client = serverSupabase(event)
+  const { templates } = await getInquirySettings(client)
+  const letters = inquiryLetters(details, templates)
+  const { data: row, error: insertError } = await client.from('site_inquiries').insert({
+    details,
+    office_status: canSend ? 'pending' : 'disabled',
+    visitor_status: letters.visitor ? (canSend ? 'pending' : 'disabled') : 'skipped'
+  }).select('id').single()
+  if (insertError || !row) throw createError({ statusCode: 503, statusMessage: 'Inquiry storage unavailable' })
+  if (!canSend) return { ok: true }
 
   const transport = nodemailer.createTransport({
     host: config.smtpHost,
@@ -28,15 +40,22 @@ export default defineEventHandler(async (event) => {
     connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 15000,
     disableFileAccess: true, disableUrlAccess: true
   })
+  let officeStatus = 'failed'
+  let visitorStatus = 'skipped'
   try {
-    await deliverInquiry(mail, async letter => {
+    visitorStatus = await deliverInquiry(letters, async letter => {
       const info = await transport.sendMail({ from: { name: 'Ветро', address: config.smtpUser }, ...letter })
       if (!info.accepted.length) throw new Error('No recipient accepted')
     })
-    return { ok: true }
+    officeStatus = 'sent'
   } catch (error) {
     const { code, responseCode } = error as { code?: string; responseCode?: number }
     console.error('Inquiry delivery failed', { code, responseCode })
-    throw createError({ statusCode: 502, statusMessage: 'Mail delivery failed' })
   }
+
+  // The saved inquiry is already available in the inbox, even if SMTP is temporarily down.
+  const { error: updateError } = await client.from('site_inquiries')
+    .update({ office_status: officeStatus, visitor_status: visitorStatus }).eq('id', row.id)
+  if (updateError) console.error('Unable to record delivery status', { code: updateError.code })
+  return { ok: true }
 })

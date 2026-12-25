@@ -34,6 +34,10 @@ export function useAdminAuth() {
     const { data } = await $supabase.auth.getSession()
     if (!data.session) throw new Error('Сессия завершилась. Войдите снова.')
     const token = data.session.access_token
+    // Private correspondence should never enter the public content invalidation flow.
+    if (url.startsWith('/api/admin/inquir')) {
+      return await $fetch(url, { ...options, retry: 0, headers: { Authorization: `Bearer ${token}` } }) as T
+    }
     if (options.method) return await mutation.mutateAsync({ url, options, token }) as T
     return $queryClient.fetchQuery<T>({
       queryKey: ['admin', data.session.user.id, url],

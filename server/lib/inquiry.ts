@@ -1,3 +1,5 @@
+import { defaultTemplates, renderInquiryLetter } from '../../shared/utils/inquiry-templates.ts'
+import type { InquiryDetails, InquiryTemplates } from '../../shared/utils/inquiry-templates.ts'
 import { z } from 'zod'
 import { selectedCostValues } from '../../shared/utils/costs.ts'
 import { inquiryFieldRequired } from '../../shared/utils/inquiry.ts'
@@ -13,22 +15,29 @@ export interface InquiryLetter {
   headers?: Record<string, string>
 }
 
-export async function deliverInquiry(mail: InquiryLetter, send: (letter: InquiryLetter) => Promise<void>) {
-  await send(mail)
-  if (!mail.replyTo) return
+export function inquiryLetters(details: InquiryDetails, templates: InquiryTemplates = defaultTemplates) {
+  const office: InquiryLetter = {
+    to: 'site@vetroservice.ru', replyTo: details.email || undefined,
+    ...renderInquiryLetter('office', templates, details)
+  }
+  const visitor: InquiryLetter | null = details.email ? {
+    to: details.email, replyTo: office.to,
+    ...renderInquiryLetter('visitor', templates, details),
+    headers: { 'Auto-Submitted': 'auto-replied' }
+  } : null
+  return { office, visitor }
+}
 
-  // The team has already received the request. A failed receipt must not trigger resubmission.
+export async function deliverInquiry(letters: ReturnType<typeof inquiryLetters>, send: (letter: InquiryLetter) => Promise<void>) {
+  await send(letters.office)
+  if (!letters.visitor) return 'skipped'
   try {
-    await send({
-      to: mail.replyTo,
-      replyTo: mail.to,
-      subject: 'Ветро · Мы получили вашу заявку',
-      text: 'Здравствуйте!\n\nСпасибо за обращение в «Ветро». Мы получили вашу заявку. Наш специалист свяжется с вами в ближайшее время.\n\nС уважением,\nКоманда «Ветро»',
-      headers: { 'Auto-Submitted': 'auto-replied' }
-    })
+    await send(letters.visitor)
+    return 'sent'
   } catch (error) {
     const { code, responseCode } = error as { code?: string; responseCode?: number }
     console.error('Inquiry confirmation failed', { code, responseCode })
+    return 'failed'
   }
 }
 
@@ -42,7 +51,7 @@ export const inquirySchema = z.strictObject({
   costs: z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/), line(160)).optional()
 })
 
-export function inquiryMail(input: z.infer<typeof inquirySchema>, form: ContactFormSettings, fields: CostField[]) {
+export function prepareInquiry(input: z.infer<typeof inquirySchema>, form: ContactFormSettings, fields: CostField[]) {
   if (!form.enabled || (form.consentRequired && !input.consent)) return null
   if (!input.phone && !input.email) return null
   if (input.subject && !form.topics.includes(input.subject)) return null
@@ -53,21 +62,6 @@ export function inquiryMail(input: z.infer<typeof inquirySchema>, form: ContactF
     if (inquiryFieldRequired(form, key, selection ?? undefined) && !input[key]) return null
   }
 
-  const title = selection ? 'Запрос расчёта обслуживания' : 'Обращение со страницы контактов'
-  const lines = [
-    title, '',
-    `Имя: ${input.name || '—'}`,
-    `Телефон: ${input.phone || '—'}`,
-    `Почта: ${input.email || '—'}`,
-    `Тема: ${input.subject || '—'}`,
-    `Согласие на обработку данных: ${input.consent ? 'да' : 'нет'}`
-  ]
-  if (selection) lines.push('', 'Параметры расчёта', ...selection.map(item => `${item.label}: ${item.value}`))
-  if (input.message) lines.push('', 'Сообщение', input.message)
-  return {
-    to: 'site@vetroservice.ru',
-    subject: `Ветро · ${title}`,
-    replyTo: input.email || undefined,
-    text: lines.join('\n')
-  }
+  const { costs, ...details } = input
+  return { ...details, selection: selection ?? [] } satisfies InquiryDetails
 }
