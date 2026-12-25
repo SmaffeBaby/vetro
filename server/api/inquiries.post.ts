@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer'
-import { inquiryMail, inquirySchema } from '../lib/inquiry'
+import { deliverInquiry, inquiryMail, inquirySchema } from '../lib/inquiry'
 import type { ContactsSettings } from '../../shared/types/contacts'
 import type { CostsSettings } from '../../shared/types/costs'
 
@@ -29,8 +29,10 @@ export default defineEventHandler(async (event) => {
     disableFileAccess: true, disableUrlAccess: true
   })
   try {
-    const info = await transport.sendMail({ from: { name: 'Ветро', address: config.smtpUser }, ...mail })
-    if (!info.accepted.length) throw new Error('No recipient accepted')
+    await deliverInquiry(mail, async letter => {
+      const info = await transport.sendMail({ from: { name: 'Ветро', address: config.smtpUser }, ...letter })
+      if (!info.accepted.length) throw new Error('No recipient accepted')
+    })
     return { ok: true }
   } catch (error) {
     const { code, responseCode } = error as { code?: string; responseCode?: number }

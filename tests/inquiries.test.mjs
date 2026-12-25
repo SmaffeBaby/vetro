@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inquiryMail, inquirySchema } from '../server/lib/inquiry.ts'
+import { deliverInquiry, inquiryMail, inquirySchema } from '../server/lib/inquiry.ts'
 import { defaultContactForm } from '../shared/config/default-contact-form.ts'
 import { defaultCosts } from '../shared/config/default-costs.ts'
 
@@ -10,6 +10,24 @@ const request = {
 }
 const send = (body, form = defaultContactForm) =>
   inquiryMail(inquirySchema.parse(body), form, defaultCosts.fields)
+
+test('a separate receipt goes to the visitor only after the team accepts the inquiry', async () => {
+  const sent = []
+  await deliverInquiry(send(request), async letter => { sent.push(letter) })
+  assert.deepEqual(sent.map(letter => letter.to), ['site@vetroservice.ru', request.email])
+  assert.equal(sent[1].replyTo, sent[0].to)
+  assert.match(sent[1].text, /получили вашу заявку/)
+  assert.match(sent[1].text, /свяжется с вами/)
+  assert.ok(!sent[1].text.includes(request.message))
+  assert.equal(sent[1].headers['Auto-Submitted'], 'auto-replied')
+  sent.length = 0
+  await deliverInquiry(send({ ...request, email: '' }), async letter => { sent.push(letter) })
+  assert.equal(sent.length, 1)
+  await assert.rejects(deliverInquiry(send(request), async () => { throw new Error('Office rejected') }), /Office rejected/)
+  await assert.doesNotReject(deliverInquiry(send(request), async letter => {
+    if (letter.to === request.email) throw new Error('Receipt rejected')
+  }))
+})
 
 test('contact inquiry has a fixed destination and uses visitor email only for replies', () => {
   const mail = send(request)
