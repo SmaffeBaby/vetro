@@ -3,6 +3,8 @@ import type { CostSelection } from '#shared/types/costs.ts'
 import { selectedCostValues } from '#shared/utils/costs.ts'
 const { data: costs } = await useCosts()
 const { data: contacts } = await useContacts()
+const { data: contactsPage } = await useContactsPage()
+const sendBySite = computed(() => contactsPage.value.mailEnabled && contactsPage.value.page.form.enabled)
 const values = reactive<Record<string, string>>({})
 const selected = ref<CostSelection[]>([])
 const open = ref(false)
@@ -34,9 +36,22 @@ watch(() => costs.value.fields, fields => {
       </div>
       <button type="submit" class="mt-10 flex min-h-14 w-full items-center justify-center rounded-lg bg-white px-5 py-3 text-base font-semibold text-site-brand transition-colors hover:bg-site-brand-tint focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white [overflow-wrap:anywhere]">{{ costs.buttonLabel }}</button>
     </form>
-    <UModal v-model:open="open" title="Запрос расчёта" description="Проверьте выбранные параметры и свяжитесь с нами для уточнения стоимости.">
-      <template #body><dl class="space-y-4"><div v-for="item in selected" :key="item.id"><dt class="text-sm text-site-muted">{{ item.label }}</dt><dd class="mt-1 font-medium [overflow-wrap:anywhere]">{{ item.value }}</dd></div></dl></template>
-      <template #footer><div class="flex flex-wrap gap-3"><UButton v-if="emailHref" :to="emailHref" label="Отправить по email" icon="i-lucide-mail" /><UButton to="/#contacts" label="Связаться с нами" color="neutral" variant="outline" @click="open = false" /></div></template>
+    <UModal v-model:open="open" title="Запрос расчёта" description="Проверьте выбранные параметры и оставьте контакты для связи.">
+      <template #body>
+        <dl class="mb-6 grid grid-cols-2 gap-4">
+          <div v-for="item in selected" :key="item.id">
+            <dt class="text-sm text-site-muted">{{ item.label }}</dt>
+            <dd class="mt-1 font-medium [overflow-wrap:anywhere]">{{ item.value }}</dd>
+          </div>
+        </dl>
+        <ContactsInquiryForm v-if="sendBySite" :content="contactsPage.page.form" :selection="selected" />
+      </template>
+      <template #footer>
+        <div class="flex flex-wrap gap-3">
+          <UButton v-if="!sendBySite && emailHref" :to="emailHref" label="Отправить по email" icon="i-lucide-mail" />
+          <UButton to="/#contacts" label="Связаться с нами" color="neutral" variant="outline" @click="open = false" />
+        </div>
+      </template>
     </UModal>
   </section>
 </template>
