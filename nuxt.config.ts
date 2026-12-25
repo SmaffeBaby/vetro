@@ -8,6 +8,7 @@ export default defineNuxtConfig({
     { path: '~/components/Home' },
     { path: '~/components', ignore: ['Home/**'] }
   ],
+  vue: { compilerOptions: { isCustomElement: tag => tag === 'altcha-widget' } },
   devtools: { enabled: false },
   app: {
     head: {
@@ -30,6 +31,9 @@ export default defineNuxtConfig({
     '/fonts/**': { security: { rateLimiter: false } },
     '/supabase/storage/v1/object/public/**': { security: { rateLimiter: false } },
     '/api/admin/object-gallery/**': { security: { requestSizeLimiter: { maxUploadFileRequestInBytes: 26_000_000 } } },
+    '/api/inquiry-captcha': { security: {
+      rateLimiter: { tokensPerInterval: 20, interval: 300000, ipHeader: 'x-real-ip' }
+    } },
     '/api/inquiries': { security: {
       rateLimiter: { tokensPerInterval: 5, interval: 300000, ipHeader: 'x-real-ip' },
       requestSizeLimiter: { maxRequestSizeInBytes: 32_768 }
@@ -48,7 +52,11 @@ export default defineNuxtConfig({
   },
   security: {
     headers: {
-      contentSecurityPolicy: { 'upgrade-insecure-requests': false, 'frame-src': ["'self'", 'https://yandex.ru'] },
+      contentSecurityPolicy: {
+        'upgrade-insecure-requests': false,
+        'frame-src': ["'self'", 'https://yandex.ru'],
+        'worker-src': ["'self'"]
+      },
       permissionsPolicy: { fullscreen: ['self', 'https://yandex.ru'] },
       strictTransportSecurity: false,
       crossOriginOpenerPolicy: false,

@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer'
+import { inquiryCaptcha } from '../lib/inquiry-captcha'
 import { deliverInquiry, prepareInquiry, inquiryLetters, inquirySchema } from '../lib/inquiry'
 import type { ContactsSettings } from '../../shared/types/contacts'
 import type { CostsSettings } from '../../shared/types/costs'
@@ -12,8 +13,14 @@ export default defineEventHandler(async (event) => {
   if (getHeader(event, 'content-type')?.split(';')[0]?.trim() !== 'application/json') {
     throw createError({ statusCode: 415, statusMessage: 'JSON required' })
   }
-  const parsed = inquirySchema.safeParse(await readBody(event))
+  const body = await readBody(event)
+  const captchaRequired = () => createError({ statusCode: 403, statusMessage: 'Captcha required' })
+  if (typeof body?.captcha !== 'string' || !body.captcha || body.captcha.length > 4096) throw captchaRequired()
+  const { captcha, ...input } = body
+  const parsed = inquirySchema.safeParse(input)
   if (!parsed.success) throw createError({ statusCode: 422, statusMessage: 'Invalid inquiry' })
+  const check = await inquiryCaptcha.verifyHandler(event)
+  if (check.error || !check.verification?.verified) throw captchaRequired()
 
   const contacts = await event.$fetch<ContactsSettings>('/api/contacts-page')
   const costs = parsed.data.costs ? await event.$fetch<CostsSettings>('/api/costs') : null

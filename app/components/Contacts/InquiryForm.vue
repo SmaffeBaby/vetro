@@ -7,6 +7,8 @@ const props = defineProps<{ content: ContactFormSettings; selection?: CostSelect
 const sent = ref(false)
 const sending = ref(false)
 const error = ref('')
+const captcha = ref('')
+const challengeKey = ref(0)
 const inputClass = 'min-h-12 w-full rounded-lg border border-site-line bg-white px-4 py-3 text-base text-site-ink placeholder:text-site-muted focus:border-site-brand focus:outline-2 focus:outline-offset-2 focus:outline-site-brand'
 
 function required(field: ContactFormFieldId) {
@@ -14,7 +16,7 @@ function required(field: ContactFormFieldId) {
 }
 
 async function send(event: SubmitEvent) {
-  if (sending.value || sent.value) return
+  if (sending.value || sent.value || !captcha.value) return
   const form = event.currentTarget as HTMLFormElement
   const data = new FormData(form)
   const costs = props.selection && Object.fromEntries(props.selection.map(item => [item.id, item.value]))
@@ -27,14 +29,17 @@ async function send(event: SubmitEvent) {
       body: {
         name: data.get('name'), phone: data.get('phone'), email: data.get('email'),
         subject: data.get('subject') || '', message: data.get('message'),
-        consent: data.has('consent'), costs
+        consent: data.has('consent'), costs, captcha: captcha.value
       }
     })
     form.reset()
     sent.value = true
   } catch (e) {
+    captcha.value = ''
+    challengeKey.value++
     const status = (e as { statusCode?: number }).statusCode
-    if (status === 422) error.value = 'Проверьте поля формы и контактные данные.'
+    if (status === 403) error.value = 'Проверка устарела. Подтвердите ещё раз, что вы не робот.'
+    else if (status === 422) error.value = 'Проверьте поля формы и контактные данные.'
     else if (status === 429) error.value = 'Слишком много попыток. Повторите через пять минут.'
     else error.value = 'Не удалось отправить заявку. Попробуйте ещё раз или свяжитесь с нами по телефону.'
   } finally {
@@ -63,8 +68,11 @@ async function send(event: SubmitEvent) {
       </div>
     </div>
     <label class="mt-7 flex items-start gap-3 text-sm leading-relaxed text-site-muted"><input type="checkbox" name="consent" :required="content.consentRequired" class="mt-0.5 size-5 shrink-0 accent-site-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-site-brand" /><span class="whitespace-pre-line [overflow-wrap:anywhere]">{{ content.consentText }}</span></label>
+    <div v-if="!sent" class="mt-6 min-h-16">
+      <ContactsInquiryCaptcha :key="challengeKey" v-model="captcha" />
+    </div>
     <p v-if="error" role="alert" class="mt-5 text-sm text-red-700">{{ error }}</p>
     <p v-if="sent" role="status" class="mt-5 font-semibold text-site-brand">Спасибо! Заявка отправлена.</p>
-    <button v-else type="submit" :disabled="sending" class="mt-7 disabled:cursor-wait disabled:opacity-60 min-h-12 w-full rounded-lg bg-site-brand px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-site-brand-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-site-brand">{{ sending ? 'Отправляем…' : content.buttonLabel }}</button>
+    <button v-else type="submit" :disabled="sending || !captcha" class="mt-7 disabled:cursor-not-allowed disabled:opacity-60 min-h-12 w-full rounded-lg bg-site-brand px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-site-brand-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-site-brand">{{ sending ? 'Отправляем…' : content.buttonLabel }}</button>
   </form>
 </template>
