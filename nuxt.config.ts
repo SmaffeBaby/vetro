@@ -26,7 +26,11 @@ export default defineNuxtConfig({
     '/admin': { ssr: false },
     '/admin/**': { ssr: false },
     // Public assets must not spend the page/API request budget.
-    '/_nuxt/**': { security: { rateLimiter: false } },
+    '/_nuxt/**': {
+      // Static workers must match the embedding page's COEP in production.
+      headers: { 'Cross-Origin-Embedder-Policy': 'credentialless' },
+      security: { rateLimiter: false }
+    },
     '/images/**': { security: { rateLimiter: false } },
     '/fonts/**': { security: { rateLimiter: false } },
     '/supabase/storage/v1/object/public/**': { security: { rateLimiter: false } },

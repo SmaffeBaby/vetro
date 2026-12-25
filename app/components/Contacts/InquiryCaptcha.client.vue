@@ -2,9 +2,12 @@
 import 'altcha/external'
 import 'altcha/i18n/ru'
 import 'altcha/altcha.css'
-import Pbkdf2Worker from 'altcha/workers/pbkdf2?worker'
+import workerUrl from 'altcha/workers/pbkdf2?worker&url'
 
-globalThis.$altcha.algorithms.set('PBKDF2/SHA-256', () => new Pbkdf2Worker())
+// The original immutable worker URL was cached without the required COEP header.
+const worker = new URL(workerUrl, window.location.origin)
+worker.searchParams.set('coep', '1')
+globalThis.$altcha.algorithms.set('PBKDF2/SHA-256', () => new Worker(worker))
 const secure = window.isSecureContext
 const proof = defineModel<string>({ required: true })
 
