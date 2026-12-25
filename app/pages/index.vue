@@ -1,12 +1,12 @@
 <template>
   <div class="min-h-screen bg-white">
-    <Header />
+    <Header @request="navigateTo('/contacts#write-us')" />
     <main>
       <div class="overflow-x-clip bg-[rgba(244,243,244,1)]">
         <div class="relative isolate mx-auto max-w-480">
-          <Hero />
+          <Hero @request="navigateTo('/contacts#write-us')" />
           <Skills />
-          <AboutCard />
+          <AboutCard @request="navigateTo('/contacts#write-us')" />
         </div>
       </div>
       <ObjectsPreview />
@@ -17,9 +17,9 @@
         <Costs />
       </div>
       <FAQ />
-      <Contacts />
+      <Contacts @request="navigateTo('/contacts#write-us')" />
     </main>
-    <Footer />
+    <Footer @request="navigateTo('/contacts#write-us')" />
   </div>
 </template>
 

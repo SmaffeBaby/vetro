@@ -30,12 +30,20 @@ export default defineNuxtConfig({
     '/fonts/**': { security: { rateLimiter: false } },
     '/supabase/storage/v1/object/public/**': { security: { rateLimiter: false } },
     '/api/admin/object-gallery/**': { security: { requestSizeLimiter: { maxUploadFileRequestInBytes: 26_000_000 } } },
+    '/api/inquiries': { security: {
+      rateLimiter: { tokensPerInterval: 5, interval: 300000, ipHeader: 'x-real-ip' },
+      requestSizeLimiter: { maxRequestSizeInBytes: 32_768 }
+    } },
     '/api/**': { security: { rateLimiter: { tokensPerInterval: 120, interval: 300000 } } },
     '/supabase/auth/v1/**': { security: { rateLimiter: { tokensPerInterval: 120, interval: 300000 } } }
   },
   runtimeConfig: {
     supabaseUrl: 'http://localhost:8002',
     supabaseServiceRoleKey: '',
+    smtpHost: 'mail.hosting.reg.ru',
+    smtpPort: 465,
+    smtpUser: 'site@vetroservice.ru',
+    smtpPassword: '',
     public: { supabaseUrl: '/supabase', supabaseAnonKey: '' }
   },
   security: {
